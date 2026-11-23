@@ -164,6 +164,46 @@
         .meter-card.red { background: linear-gradient(135deg, #d1345b, #ed4f7c); }
         .meter-card.orange { background: linear-gradient(135deg, #f28b23, #ffaf50); }
 
+        /* Clickable "Support received" card + recent-donations popup */
+        .meter-card.clickable { cursor: pointer; transition: transform 0.12s, box-shadow 0.12s; }
+        .meter-card.clickable:hover { transform: translateY(-2px); box-shadow: 0 10px 24px rgba(0, 0, 0, 0.14); }
+        .meter-card.clickable:focus-visible { outline: 3px solid #1a1a2e; outline-offset: 2px; }
+        .card-hint { display: block; margin-top: 6px; font-weight: 700; text-decoration: underline; }
+
+        .modal-backdrop {
+            position: fixed; inset: 0; z-index: 1000;
+            background: rgba(0, 0, 0, 0.5);
+            display: flex; align-items: center; justify-content: center;
+            padding: 16px;
+        }
+        .modal-backdrop[hidden] { display: none; }
+        .modal-box {
+            background: #fff; border-radius: 12px;
+            width: 100%; max-width: 480px; max-height: 85vh;
+            display: flex; flex-direction: column;
+            box-shadow: 0 16px 40px rgba(0, 0, 0, 0.25);
+        }
+        .modal-head {
+            display: flex; align-items: center; justify-content: space-between; gap: 10px;
+            padding: 14px 18px; border-bottom: 1px solid #eee;
+        }
+        .modal-head h2 { margin: 0; font-size: 1.1rem; }
+        .modal-close {
+            background: none; border: none; font-size: 1.6rem; line-height: 1;
+            cursor: pointer; color: #555; padding: 2px 6px;
+        }
+        .modal-body { padding: 12px 18px 18px; overflow-y: auto; }
+        .modal-summary { font-size: 0.9rem; color: #555; margin: 0 0 10px; }
+        .donation-list { list-style: none; margin: 0; padding: 0; }
+        .donation-list li {
+            display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
+            padding: 10px 0; border-bottom: 1px solid #f0f0f0;
+        }
+        .donation-list li:last-child { border-bottom: none; }
+        .donation-amount { font-weight: 700; color: #d1345b; white-space: nowrap; }
+        .donation-note { font-size: 0.9rem; color: #222; word-break: break-word; }
+        .donation-date { font-size: 0.78rem; color: #777; }
+
         h2 {
             margin-top: 0;
             font-size: 1.2rem;
@@ -401,10 +441,26 @@
                 <div class="metric-value" id="total-paid">— sats</div>
                 <div class="metric-note">All-time sats sent to recipients.</div>
             </div>
-            <div class="meter-card red">
+            <div class="meter-card red clickable" id="support-card" role="button" tabindex="0"
+                 aria-haspopup="dialog" aria-controls="donations-modal" title="See recent donations">
                 <h3>Support received</h3>
                 <div class="metric-value" id="support-received">— sats</div>
-                <div class="metric-note">Total funds received by the faucet.</div>
+                <div class="metric-note"><span id="support-count">Donations from supporters.</span>
+                    <span class="card-hint">See donations &rsaquo;</span></div>
+            </div>
+        </div>
+
+        <!-- Recent donations popup (opened from the "Support received" card) -->
+        <div class="modal-backdrop" id="donations-modal" hidden>
+            <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="donations-title">
+                <div class="modal-head">
+                    <h2 id="donations-title">&#x1F49D; Recent donations</h2>
+                    <button type="button" class="modal-close" aria-label="Close">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <p class="modal-summary" id="donation-summary">Loading donations…</p>
+                    <ul class="donation-list" id="donation-list"></ul>
+                </div>
             </div>
         </div>
 
@@ -825,7 +881,6 @@
 
             function updateUI(balance, totals) {
                 const totalPaid = totals.total_sent || 0;
-                const supportReceived = 10000;//(balance || 0) + totalPaid;
 
                 // estimate claims remaining (min/max and avg)
                 const minCost = BASE_PAYOUT + MIN_FEE;
@@ -837,7 +892,6 @@
 
                 document.getElementById('balance-sats').textContent = fmt(balance) + ' sats';
                 document.getElementById('total-paid').textContent = fmt(totalPaid) + ' sats';
-                document.getElementById('support-received').textContent = fmt(supportReceived) + ' sats';
 
                 // show approx as single number with note
                 const estEl = document.getElementById('estimated-claims');
@@ -845,9 +899,10 @@
             }
 
             function fetchAndUpdate() {
+                // no-store: same live figure as the home page (an older cached balance.php reply caused a mismatch)
                 Promise.all([
-                    fetch('balance.php').then(r=>r.ok? r.json() : Promise.reject('bal')),
-                    fetch('status.json.php').then(r=>r.ok? r.json() : Promise.reject('stat')),
+                    fetch('balance.php', { cache: 'no-store' }).then(r=>r.ok? r.json() : Promise.reject('bal')),
+                    fetch('status.json.php', { cache: 'no-store' }).then(r=>r.ok? r.json() : Promise.reject('stat')),
                 ]).then(([bal, stat]) => {
                     const balance = bal && bal.balance ? parseInt(bal.balance,10) : 0;
                     const totals = stat && stat.ok ? stat : { total_sent: 0 };
@@ -855,7 +910,92 @@
                 }).catch(err=>{
                     console.error('Status load failed', err);
                 });
+                loadFunding();
             }
+
+            // ── Support received: donations from the faucet_funding ledger (funding.json.php) ──
+            let fundingData = null;
+
+            function loadFunding() {
+                return fetch('funding.json.php', { cache: 'no-store' })
+                    .then(r => r.ok ? r.json() : Promise.reject('fund'))
+                    .then(data => {
+                        if (!data || !data.ok) return;
+                        fundingData = data;
+                        document.getElementById('support-received').textContent = fmt(data.total_donations) + ' sats';
+                        const n = data.donation_count;
+                        document.getElementById('support-count').textContent =
+                            n === 1 ? '1 donation from supporters.' : fmt(n) + ' donations from supporters.';
+                        if (!modal.hidden) renderDonations();
+                    })
+                    .catch(err => console.error('Funding load failed', err));
+            }
+
+            function fmtDate(s) {
+                // created_at comes as "YYYY-MM-DD HH:MM:SS" (server time); show it as date + time without seconds.
+                if (!s) return '';
+                const d = new Date(String(s).replace(' ', 'T'));
+                if (isNaN(d)) return String(s);
+                return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+                    + ', ' + d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+            }
+
+            const modal = document.getElementById('donations-modal');
+            const listEl = document.getElementById('donation-list');
+            const summaryEl = document.getElementById('donation-summary');
+            const card = document.getElementById('support-card');
+            let lastFocus = null;
+
+            function renderDonations() {
+                listEl.textContent = '';
+                if (!fundingData) {
+                    summaryEl.textContent = 'Loading donations…';
+                    return;
+                }
+                const items = fundingData.latest || [];
+                summaryEl.textContent = items.length
+                    ? 'Total received: ' + fmt(fundingData.total_donations) + ' sats. Newest first.'
+                    : 'No donations recorded yet. Yours could be the first!';
+                items.forEach(it => {
+                    const li = document.createElement('li');
+                    const left = document.createElement('div');
+                    const note = document.createElement('div');
+                    note.className = 'donation-note';
+                    note.textContent = it.note || 'Donation';
+                    const date = document.createElement('div');
+                    date.className = 'donation-date';
+                    date.textContent = fmtDate(it.created_at);
+                    left.append(note, date);
+                    const amt = document.createElement('div');
+                    amt.className = 'donation-amount';
+                    amt.textContent = fmt(it.amount_sats) + ' sats';
+                    li.append(left, amt);
+                    listEl.appendChild(li);
+                });
+            }
+
+            function openModal() {
+                lastFocus = document.activeElement;
+                modal.hidden = false;
+                document.body.style.overflow = 'hidden';
+                renderDonations();
+                loadFunding(); // refresh so the list is current
+                modal.querySelector('.modal-close').focus();
+            }
+
+            function closeModal() {
+                modal.hidden = true;
+                document.body.style.overflow = '';
+                if (lastFocus) lastFocus.focus();
+            }
+
+            card.addEventListener('click', openModal);
+            card.addEventListener('keydown', e => {
+                if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openModal(); }
+            });
+            modal.addEventListener('click', e => { if (e.target === modal) closeModal(); });
+            modal.querySelector('.modal-close').addEventListener('click', closeModal);
+            document.addEventListener('keydown', e => { if (e.key === 'Escape' && !modal.hidden) closeModal(); });
 
             if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fetchAndUpdate);
             else fetchAndUpdate();

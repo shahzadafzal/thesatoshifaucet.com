@@ -5,6 +5,29 @@ on the server, and how it was tested. Deployment is manual (cPanel), so "Deploy"
 
 ---
 
+## 2026-11-23 — Support page: live balance, real "Support received", recent-donations popup
+
+### Why
+- **Faucet balance** on support.html didn't match the home page. Both read `balance.php`, but support.html fetched it
+  without `cache: 'no-store'` and `balance.php` sent no cache headers, so the browser could keep an old reply.
+- **Support received** was hard-coded to 10,000 sats. It now comes from the `faucet_funding` ledger.
+
+### What changed
+- `balance.php`, `status.json.php`: send `Cache-Control: no-store`.
+- New `funding.json.php`: public JSON with the total and count of rows where `kind = 'donation'`, plus the latest 20
+  donations (amount, note, date). The first load, top-ups and adjustments don't count as support. Notes are shown
+  publicly, so keep donor details out of them unless the donor is fine with that.
+- `support.html`: fetches with `no-store`; the "Support received" card shows the donation total and count, and clicking
+  it (or Enter/Space) opens a "Recent donations" popup, newest first. Closes with ×, Escape or a click outside.
+
+### Deploy
+Upload `support.html`, `balance.php`, `status.json.php`, `funding.json.php`. No database changes.
+
+### Tested
+Locally (XAMPP): endpoint returns the 2 local donations (15,000 sats); popup opens/closes on desktop and mobile width.
+
+---
+
 ## 2026-11-18 — Anti-abuse: block scripts, damaged/wrong LNURLs, and one-wallet-many-LNURLs
 
 ### Why
