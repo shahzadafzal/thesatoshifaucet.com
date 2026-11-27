@@ -976,11 +976,8 @@ earn bitcoin free
         }
       });
 
-      overlay.addEventListener('click', function (event) {
-        if (event.target === overlay) {
-          closeByUser();
-        }
-      });
+      // Clicking outside the game box does NOT close the popup (too easy to lose a game by a stray tap);
+      // only the × button and Escape close it.
 
       document.addEventListener('keydown', function (event) {
         if (event.key === 'Escape' && overlay.classList.contains('is-open')) {

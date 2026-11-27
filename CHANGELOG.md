@@ -5,6 +5,23 @@ on the server, and how it was tested. Deployment is manual (cPanel), so "Deploy"
 
 ---
 
+## 2026-11-27 — Game popup no longer closes on a click outside the game
+
+### Why
+A stray tap on the dark area around a game closed the popup and lost the player's game.
+
+### What changed
+- `index.html`: removed the "click on the backdrop closes the popup" handler. The popup now closes only with the ×
+  button or Escape (and the browser Back button, as before).
+
+### Deploy
+Upload `index.html`.
+
+### Tested
+Locally: opened `/#Block-Race`, clicked the backdrop — popup stayed open; × still closes it.
+
+---
+
 ## 2026-11-23 — Support page: live balance, real "Support received", recent-donations popup
 
 ### Why
