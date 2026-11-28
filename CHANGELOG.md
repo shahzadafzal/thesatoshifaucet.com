@@ -5,6 +5,22 @@ on the server, and how it was tested. Deployment is manual (cPanel), so "Deploy"
 
 ---
 
+## 2026-11-28 — Contact page: Bitcointalk as the fastest way to reach us
+
+### What changed
+- `contact.html`: new "Bitcointalk — Fastest way to reach us" card above Email, with links to the official
+  announcement thread (topic 5585459) and to send a PM on Bitcointalk. Notes the thread is public, so personal
+  claim/wallet questions should go by PM. The "Important" note now covers email, PM and forum posts; the meta
+  description mentions Bitcointalk.
+
+### Deploy
+Upload `contact.html`.
+
+### Tested
+Checked the layout in the browser on desktop and phone width.
+
+---
+
 ## 2026-11-27 — Game popup no longer closes on a click outside the game
 
 ### Why
