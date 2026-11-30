@@ -12,3 +12,4 @@ admin-panel/manual-payments/
 .DS_Store
 *.bak
 config.local.php
+ANALYTICS_DASHBOARD.md
