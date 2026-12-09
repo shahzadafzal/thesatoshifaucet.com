@@ -5,6 +5,57 @@ on the server, and how it was tested. Deployment is manual (cPanel), so "Deploy"
 
 ---
 
+## 2026-12-09 — Hold claims from listed browser IDs for review (silent flag)
+
+### Why
+The coinos farmer (artex54 / `ax3…` / `artx…` wallets) sends about 25 faucet claims a day, each from a new wallet
+and a new country, so the 7-day wallet and IP checks never fire. He has used the same old **Chrome 131** browser
+ID for days. Across all 824 exported claims, only one paid claim had that exact browser ID, and it was his.
+
+### What changed
+- `lnurl-guard.php`: new `lg_review_ua()`. It checks the browser ID against `$FLAG_REVIEW_USER_AGENTS` in
+  `config.local.php`. **Exact match only. An empty or missing list turns it off (the default).**
+- `claim.php`: a claim from a listed browser ID is saved as `blocked` with "Flagged for review: browser ID on the
+  review list" and **no sats are taken off the balance**. The visitor still sees the normal "queued" reply, so the
+  farmer gets no hint to change his browser ID.
+- `block-race-lib.php`: `br_farming_reason()` checks the same list first, so a Block Race win from a listed browser
+  ID is held the same way as the same-browser check (5322–5324).
+- To pay a flagged claim anyway, unblock it in the admin panel as usual.
+
+### Deploy
+1. Upload `lnurl-guard.php`, `claim.php` and `block-race-lib.php` together.
+2. In `config.local.php` on the server, add (one browser ID per line, copied exactly from the claims CSV):
+   ```php
+   $FLAG_REVIEW_USER_AGENTS = [
+       'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+       'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+   ];
+   ```
+   No database changes.
+
+### Tested (local XAMPP)
+- Helper: off when the list is missing, empty or not a list. Flags exact matches, including with extra spaces.
+  Doesn't flag Chrome 158 or other Chrome 131 variants that aren't on the list.
+- Against history: of 824 exported claims, 123 would have been flagged; the only paid one is the farmer's 5274.
+- Database, using the real code in `claim.php` and `br_create_claim()`, each run rolled back or cleaned up:
+  - Listed browser ID: faucet claim and Block Race claim both stored as `blocked` with the reason, and 0 sats deducted.
+  - Normal browser ID, or an empty list: `pending` with sats deducted as before.
+  - The local balance is unchanged afterwards.
+- Not tested end to end over HTTP, because claim.php needs a real hCaptcha.
+
+### Limits
+He can switch to another browser ID. When the CSVs show a new one, add it to the list. If a real visitor ever turns
+up with a listed browser ID, they'll show as "Flagged for review" and you can unblock them.
+
+---
+
+## 2026-12-05 — Ignore claims exports in git
+
+- `.gitignore`: added `temp/claims/`, where claims CSVs downloaded from the admin panel are kept for review. They
+  hold visitors' IPs and wallets, so they must never be committed. Nothing to deploy.
+
+---
+
 ## 2026-11-28 — Contact page: Bitcointalk as the fastest way to reach us
 
 ### What changed

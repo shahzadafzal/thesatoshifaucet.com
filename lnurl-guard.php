@@ -8,6 +8,7 @@
 //   lg_check_lnurl($lnurl)   -> decodes the LNURL (checksum verified) and makes sure it's a receive (pay) link
 //   lg_lnurl_key($lnurl)     -> "wallet key" = host + path of the decoded URL, without ?query or #fragment,
 //                               so "…/lnurlp/alice?c=1" and "…/lnurlp/alice?c=2" count as the same wallet
+//   lg_review_ua($ua)        -> reason text when the browser ID is on the admin's review list, else null
 
 // Request is from a scripting tool rather than a web browser (or sends no browser ID at all).
 function lg_script_ua(string $ua): bool {
@@ -20,6 +21,24 @@ function lg_script_ua(string $ua): bool {
     }
     // Automated (headless) Chrome announces itself inside an otherwise normal browser ID.
     return stripos($ua, 'HeadlessChrome') !== false;
+}
+
+// Browser IDs the admin wants every claim from held for review (added 2026-12-09 for the coinos farmer, who
+// claims ~25 times a day from new wallets and new countries but always with the same old Chrome 131 browser ID).
+// List them, exactly as they appear in the claims CSV, in config.local.php:
+//   $FLAG_REVIEW_USER_AGENTS = ['Mozilla/5.0 (Macintosh; ...) ... Chrome/131.0.0.0 Safari/537.36', ...];
+// Empty or missing = off. Exact match only (whitespace trimmed), so normal visitors are never caught by accident.
+// A matching claim is still accepted on screen but stored as 'blocked' ("Flagged for review: ...") and no sats
+// are taken off the balance, so the farmer gets no sign that he should change his browser ID.
+function lg_review_ua(?string $ua): ?string {
+    $list = $GLOBALS['FLAG_REVIEW_USER_AGENTS'] ?? [];
+    if (!is_array($list) || !$list) return null;
+    $ua = trim((string)$ua);
+    if ($ua === '') return null;
+    foreach ($list as $item) {
+        if (is_string($item) && trim($item) === $ua) return 'browser ID on the review list';
+    }
+    return null;
 }
 
 // Decode a bech32 LNURL to its URL. Returns null if it isn't valid bech32 or the checksum is wrong

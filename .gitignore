@@ -13,3 +13,6 @@ admin-panel/manual-payments/
 *.bak
 config.local.php
 ANALYTICS_DASHBOARD.md
+
+# Claims CSV exports downloaded from the admin panel (contain IPs and wallets)
+temp/claims/

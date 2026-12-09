@@ -555,27 +555,36 @@ try {
 
     $claimCooldownSeconds = create_claim_cooldown_seconds($pdo);
 
+    // Browser ID on the admin's review list ($FLAG_REVIEW_USER_AGENTS): store the claim as 'blocked' for review and
+    // don't take the sats off. The visitor still sees the normal "queued" reply. Unblocking it in the admin panel
+    // puts it back in the normal flow.
+    $reviewFlag = lg_review_ua($userAgent);
+
     $ins = $pdo->prepare("
-        INSERT INTO faucet_claims (invoice, ip_address, sats_requested, status, user_agent, payment_type, claim_source, cooldown_seconds)
-        VALUES (:inv, :ip, :sats, 'pending', :ua, 'lnurl', :source, :cooldown_seconds)
+        INSERT INTO faucet_claims (invoice, ip_address, sats_requested, status, reason, user_agent, payment_type, claim_source, cooldown_seconds)
+        VALUES (:inv, :ip, :sats, :st, :rs, :ua, 'lnurl', :source, :cooldown_seconds)
     ");
 
     $ins->execute([
         ':inv'              => $invoice,
         ':ip'               => $userIp,
         ':sats'             => $reward,
+        ':st'               => $reviewFlag === null ? 'pending' : 'blocked',
+        ':rs'               => $reviewFlag === null ? null : 'Flagged for review: ' . $reviewFlag,
         ':ua'               => $userAgent,
         ':source'           => $claimSource,
         ':cooldown_seconds' => $claimCooldownSeconds,
     ]);
 
-    // Deduct balance
-    $upd = $pdo->prepare("
-        UPDATE faucet_balance
-        SET balance_sats = balance_sats - :amt
-        WHERE id = 1
-    ");
-    $upd->execute([':amt' => $reward]);
+    // Deduct balance (not for a claim held for review)
+    if ($reviewFlag === null) {
+        $upd = $pdo->prepare("
+            UPDATE faucet_balance
+            SET balance_sats = balance_sats - :amt
+            WHERE id = 1
+        ");
+        $upd->execute([':amt' => $reward]);
+    }
 
     $pdo->commit();
 

@@ -355,12 +355,15 @@ function br_create_claim(PDO $pdo, int $entryId): array {
 }
 
 // Signs that one player is taking several paid spots in the same block from rotating IPs and wallets:
+//  - the browser string is on the admin's review list ($FLAG_REVIEW_USER_AGENTS, see lnurl-guard.php), or
 //  - N or more entries in the block share this entry's exact browser string, or
 //  - another entry in the block has the same browser string and the same time + tx guesses (fee nudged to dodge the duplicate check).
 // Returns a short reason, or null when the entry looks fine.
 function br_farming_reason(PDO $pdo, array $e, array $s): ?string {
-    $n = $s['flag_same_device'];
     $ua = (string)($e['user_agent'] ?? '');
+    $listed = lg_review_ua($ua);
+    if ($listed !== null) return $listed;
+    $n = $s['flag_same_device'];
     if ($n <= 0 || $ua === '') return null;
     $q = $pdo->prepare("
         SELECT COUNT(*) AS same_ua,
