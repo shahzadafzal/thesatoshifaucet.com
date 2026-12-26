@@ -5,6 +5,95 @@ on the server, and how it was tested. Deployment is manual (cPanel), so "Deploy"
 
 ---
 
+## 2026-12-25 — Admin panel: search several IDs at once
+
+### Why
+The ID filter took only one ID or one range, so a reviewed list of claims had to be looked up one by one.
+
+### What changed
+- `admin-panel/admin-7f39c2b5s.php`: the ID box now takes IDs and ranges separated by commas, for example
+  `5930, 5931, 5993, 5994, 5940-5945`. A single ID or a single range still works as before.
+  - Parts that aren't an ID or a range are skipped. If nothing in the box is usable, the ID filter is ignored (as before).
+  - The Status and Show filters still apply, and the CSV download uses the same ID list.
+- `admin-panel/manual-payments/manual-payout.php` (gitignored): the same ID search. It still lists only claims that are
+  Processing and ready to pay, so blocked or paid IDs in the list don't show up.
+
+### Deploy
+Upload `admin-panel/admin-7f39c2b5s.php` and `admin-panel/manual-payments/manual-payout.php` (not in git, so take it
+from the local folder). No database or config changes.
+
+### Tested (local XAMPP)
+- PHP lint clean on both files.
+- Admin page: 9 checks passed on the page's own functions: single ID, range, reversed range, mixed list, extra commas, bad parts,
+  empty input, and the resulting query with and without a Status filter (test table with fake rows).
+- The same query run against the local MySQL database (read-only) returned exactly the IDs asked for.
+- Manual payout page: 7 checks passed with fake rows in a temporary MySQL table, including that blocked, paid and
+  not-ready claims stay out of the list, and that the ID and amount filters work together.
+- Neither page was clicked through in the browser (needs the admin login).
+
+## 2026-12-18 — Hold claims from listed wallet hosts for review (silent flag)
+
+### Why
+A farmer makes a brand-new `vixlnbits.fr` wallet for every claim and changes IP and browser ID each time, so the
+browser-ID review list (2026-12-09) can't catch him. Between 12-14 and 12-18 he made 20 claims about 11 minutes apart.
+In all 1,131 exported claims, no other wallet on that host appears.
+
+### What changed
+- `lnurl-guard.php`: new `lg_review_host()`. It decodes the claim's LNURL and checks its host against
+  `$FLAG_REVIEW_WALLET_HOSTS` in `config.local.php`.
+  - Case doesn't matter. A listed host also covers its subdomains (`pay.vixlnbits.fr`), but a look-alike such as
+    `notvixlnbits.fr` is not matched.
+  - Empty or missing list = off.
+  - New `lg_review_reason()` checks both lists: browser ID first, then wallet host.
+- `claim.php` (faucet) and `block-race-lib.php` (Block Race) now use `lg_review_reason()`. A match works exactly like
+  the browser list: the visitor sees the normal "queued" reply, the claim is saved as `blocked` with
+  "Flagged for review: wallet host on the review list", and no sats are taken off the balance. Setting it back to
+  Pending in the admin panel puts it in the normal flow.
+
+### Deploy
+1. Upload `lnurl-guard.php`, `claim.php` and `block-race-lib.php`. No database changes.
+2. To turn it on, add this line to `config.local.php` on the server:
+   `$FLAG_REVIEW_WALLET_HOSTS = ['vixlnbits.fr'];`
+   Don't list big shared wallets (Wallet of Satoshi, coinos ...): every honest user there would be held too.
+
+### Tested (local XAMPP)
+- PHP lint clean on all three files.
+- Helper tests, 14 passed: missing, empty or non-list setting = off; listed host, upper-case LNURL, subdomain and
+  host with a port are held; a look-alike host, another wallet, an invalid LNURL and an empty value are not; with
+  both lists, the browser reason wins.
+- Replayed against all 1,131 exported claims with `['vixlnbits.fr']`: 20 would be held, all of them the farmer's
+  `vixlnbits.fr` claims, none of them paid.
+- Block Race claim creation against the local database (fake data): listed host → `blocked`, 0 sats deducted; same
+  wallet with the list empty → `pending`, sats deducted; other host with the list on → `pending`. Test rows removed,
+  balance unchanged.
+- Not tested over HTTP for faucet claims (hCaptcha); `claim.php` calls the same helper.
+
+---
+
+## 2026-12-11 — Faucet status: "Load 25 more" for recent activity (up to 200)
+
+### What changed
+- `faucet-status.php`: a **Load 25 more** button under the Recent Activity list. The page still opens with the
+  latest 50 requests. Each click adds 25, up to 200.
+  - At 200 the button is replaced by a short note.
+  - The button is hidden when there are no more requests to show.
+  - The server takes `?show=` (rounded to a step of 25, kept between 50 and 200), so asking for more can't load
+    more than 200 rows.
+- Refresh and the 30-second auto-refresh keep however many rows the visitor has loaded. The list grows in place,
+  without a page reload or a jump in scroll position. Reloading the page goes back to 50.
+
+### Deploy
+Upload `faucet-status.php`. No database changes.
+
+### Tested (local XAMPP, 92 claims)
+- `?show=`: nothing, -5 and `abc` → 50; 60 → 75; 75 → 75; 200 and 999 → all 92. Clamp checked separately for 0–5000:
+  never more than 200.
+- In the browser: 50 → 75 → 92 by clicking; the button disappears at the end; Refresh keeps 92; local times still
+  convert; scroll position stays put.
+- Desktop and phone width (375 px): button centred, no sideways scrolling.
+
+---
+
 ## 2026-12-09 — Hold claims from listed browser IDs for review (silent flag)
 
 ### Why

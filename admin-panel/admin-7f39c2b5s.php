@@ -288,26 +288,21 @@ function parse_wildcard_search(string $input): ?array {
     return ['negate' => $negate, 'pattern' => $pattern];
 }
 
-// Parse a transaction-ID search: a single id ("3842") or an inclusive range ("3800-3810",
-// spaces around the dash are OK). Returns null when empty/unrecognized (caller adds no
-// WHERE condition in that case, so a stray typo doesn't accidentally clear the search).
+// Parse a transaction-ID search: comma-separated ids and/or inclusive ranges, e.g.
+// "3842", "3800-3810" or "5930, 5931, 5940-5945" (spaces are OK). Returns a list of
+// [from, to] pairs (a single id has from = to). Parts that aren't an id or range are
+// skipped; returns null when nothing usable is left (caller adds no WHERE condition).
 function parse_id_search(string $input): ?array {
-    $input = trim($input);
-    if ($input === '') {
-        return null;
-    }
-    if (preg_match('/^\d+$/', $input)) {
-        return ['type' => 'single', 'id' => (int)$input];
-    }
-    if (preg_match('/^(\d+)\s*-\s*(\d+)$/', $input, $m)) {
-        $from = (int)$m[1];
-        $to   = (int)$m[2];
-        if ($from > $to) {
-            [$from, $to] = [$to, $from];
+    $ranges = [];
+    foreach (explode(',', $input) as $part) {
+        if (!preg_match('/^(\d+)(?:\s*-\s*(\d+))?$/', trim($part), $m)) {
+            continue;
         }
-        return ['type' => 'range', 'from' => $from, 'to' => $to];
+        $from = (int)$m[1];
+        $to   = (int)($m[2] ?? $m[1]);
+        $ranges[] = [min($from, $to), max($from, $to)];
     }
-    return null;
+    return $ranges ?: null;
 }
 
 // Parse an amount-range search: a single value ("50" => exact 50), a bounded range
@@ -395,14 +390,13 @@ function build_claims_filter(
     }
 
     if ($idSearch !== null) {
-        if ($idSearch['type'] === 'single') {
-            $where[] = "id = :search_id";
-            $params[':search_id'] = $idSearch['id'];
-        } else {
-            $where[] = "id BETWEEN :search_id_from AND :search_id_to";
-            $params[':search_id_from'] = $idSearch['from'];
-            $params[':search_id_to'] = $idSearch['to'];
+        $conditions = [];
+        foreach ($idSearch as $idx => [$fromId, $toId]) {
+            $conditions[] = "id BETWEEN :search_id_from{$idx} AND :search_id_to{$idx}";
+            $params[":search_id_from{$idx}"] = $fromId;
+            $params[":search_id_to{$idx}"] = $toId;
         }
+        $where[] = '(' . implode(' OR ', $conditions) . ')';
     }
 
     if ($filterStatuses !== [] && count($filterStatuses) !== count($allowedStatuses)) {
@@ -1415,7 +1409,8 @@ if ($row) {
         <div class="filter-row">
           <label class="filter-inline">
             ID
-            <input type="text" name="search_id" class="filter-text" placeholder="3842 or 3800-3810"
+            <input type="text" name="search_id" class="filter-text" placeholder="3842, 3850, 3800-3810"
+                   title="One or more IDs or ranges, separated by commas, e.g. 5930, 5931, 5940-5945"
                    value="<?php echo htmlspecialchars($searchId, ENT_QUOTES, 'UTF-8'); ?>" />
           </label>
           <label class="filter-inline">
@@ -1438,7 +1433,7 @@ if ($row) {
             <input type="text" name="search_amount" class="filter-text" placeholder="10-50, 10-, -50, or 50"
                    value="<?php echo htmlspecialchars($searchAmount, ENT_QUOTES, 'UTF-8'); ?>" />
           </label>
-          <span style="display:none;" class="tiny filter-note">(ID: single or range e.g. 3800-3810 &middot; * = wildcard, ~ = exclude &middot; Amount matches requested OR sent)</span>
+          <span style="display:none;" class="tiny filter-note">(ID: ids and ranges, comma-separated, e.g. 5930, 5931, 5940-5945 &middot; * = wildcard, ~ = exclude &middot; Amount matches requested OR sent)</span>
         </div>
 
         <!-- Row 3: date range -->

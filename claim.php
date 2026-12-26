@@ -555,10 +555,10 @@ try {
 
     $claimCooldownSeconds = create_claim_cooldown_seconds($pdo);
 
-    // Browser ID on the admin's review list ($FLAG_REVIEW_USER_AGENTS): store the claim as 'blocked' for review and
-    // don't take the sats off. The visitor still sees the normal "queued" reply. Unblocking it in the admin panel
-    // puts it back in the normal flow.
-    $reviewFlag = lg_review_ua($userAgent);
+    // Browser ID or wallet host on the admin's review lists ($FLAG_REVIEW_USER_AGENTS / $FLAG_REVIEW_WALLET_HOSTS):
+    // store the claim as 'blocked' for review and don't take the sats off. The visitor still sees the normal "queued"
+    // reply. Unblocking it in the admin panel puts it back in the normal flow.
+    $reviewFlag = lg_review_reason($userAgent, $invoice);
 
     $ins = $pdo->prepare("
         INSERT INTO faucet_claims (invoice, ip_address, sats_requested, status, reason, user_agent, payment_type, claim_source, cooldown_seconds)

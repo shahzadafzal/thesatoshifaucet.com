@@ -9,6 +9,8 @@
 //   lg_lnurl_key($lnurl)     -> "wallet key" = host + path of the decoded URL, without ?query or #fragment,
 //                               so "…/lnurlp/alice?c=1" and "…/lnurlp/alice?c=2" count as the same wallet
 //   lg_review_ua($ua)        -> reason text when the browser ID is on the admin's review list, else null
+//   lg_review_host($lnurl)   -> reason text when the wallet's host is on the admin's review list, else null
+//   lg_review_reason($ua, $lnurl) -> either of the two above
 
 // Request is from a scripting tool rather than a web browser (or sends no browser ID at all).
 function lg_script_ua(string $ua): bool {
@@ -39,6 +41,34 @@ function lg_review_ua(?string $ua): ?string {
         if (is_string($item) && trim($item) === $ua) return 'browser ID on the review list';
     }
     return null;
+}
+
+// Wallet hosts the admin wants every claim from held for review (added 2026-12-18 for a farmer who makes a new
+// vixlnbits.fr wallet for every claim and changes IP and browser ID each time, so the browser list can't catch him).
+// List the host part of the wallet's LNURL (what the admin CSV shows as lnurl_host) in config.local.php:
+//   $FLAG_REVIEW_WALLET_HOSTS = ['vixlnbits.fr'];
+// Empty or missing = off. A listed host also covers its subdomains (pay.vixlnbits.fr), but never the other way round.
+// Same silent hold as lg_review_ua(): accepted on screen, stored as 'blocked', no sats taken off the balance.
+// Don't list big shared wallets (walletofsatoshi.com, coinos.io ...): every honest user there would be held too.
+function lg_review_host(?string $lnurl): ?string {
+    $list = $GLOBALS['FLAG_REVIEW_WALLET_HOSTS'] ?? [];
+    if (!is_array($list) || !$list) return null;
+    $key = lg_lnurl_key($lnurl);
+    if ($key === null) return null;
+    $host = preg_replace('/:\d+$/', '', explode('/', $key, 2)[0]);
+    foreach ($list as $item) {
+        if (!is_string($item)) continue;
+        $item = strtolower(trim($item, " \t\n\r\0\x0B."));
+        if ($item !== '' && ($host === $item || substr($host, -strlen($item) - 1) === '.' . $item)) {
+            return 'wallet host on the review list';
+        }
+    }
+    return null;
+}
+
+// Either review list (browser ID first, then wallet host). Returns the reason text, or null when neither matches.
+function lg_review_reason(?string $ua, ?string $lnurl): ?string {
+    return lg_review_ua($ua) ?? lg_review_host($lnurl);
 }
 
 // Decode a bech32 LNURL to its URL. Returns null if it isn't valid bech32 or the checksum is wrong

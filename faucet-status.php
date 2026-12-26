@@ -75,7 +75,12 @@ $lastUpdatedRow = $pdo->query("SELECT MAX(updated_at) AS last_updated FROM fauce
 $lastUpdated = utc_time($lastUpdatedRow['last_updated'] ?? null, 'N/A');   // HTML
 
 // --- Recent transactions (anonymised) ---
-$limit = 50;
+// 50 at first; "Load 25 more" asks for ?show=75, 100, ... up to 200 (kept in steps of 25).
+const RECENT_FIRST = 50, RECENT_STEP = 25, RECENT_MAX = 200;
+$limit = isset($_GET['show']) ? (int)$_GET['show'] : RECENT_FIRST;
+$limit = max(RECENT_FIRST, min(RECENT_MAX, $limit));
+$limit = RECENT_FIRST + (int)(ceil(($limit - RECENT_FIRST) / RECENT_STEP) * RECENT_STEP);
+$limit = min(RECENT_MAX, $limit);
 $recentStmt = $pdo->prepare("
     SELECT id, invoice, sats_requested, sats_sent, status, tx_reference, created_at, updated_at, reason, receiver_domain, claim_source
     FROM faucet_claims
@@ -183,6 +188,8 @@ lightning faucet status
     .refresh-btn:disabled { opacity: .6; cursor: default; }
     .refresh-auto { display: inline-flex; align-items: center; gap: 6px; color: #555; cursor: pointer; }
     .refresh-note { color: #888; font-size: 0.85rem; }
+    .load-more { text-align: center; margin-top: 12px; }
+    .load-more .refresh-btn { min-width: 160px; padding: 8px 18px; }
     .tz-hint { color: #888; font-size: 0.85rem; }
 
     /* ── Shared site header ─────────────────────────────── */
@@ -550,7 +557,7 @@ lightning faucet status
 
     <!-- Recent activity -->
     <div class="card">
-      <h2>Recent Activity (last <?php echo (int)$limit; ?> requests)</h2>
+      <h2>Recent Activity (last <?php echo count($recentClaims) < $limit ? count($recentClaims) : (int)$limit; ?> requests)</h2>
       <?php if (!$recentClaims): ?>
         <p class="tiny">No requests have been recorded yet.</p>
       <?php else: ?>
@@ -611,6 +618,15 @@ lightning faucet status
           <?php endforeach; ?>
           </tbody>
         </table>
+        <div class="load-more" id="loadMoreWrap" data-shown="<?php echo (int)$limit; ?>">
+          <?php if (count($recentClaims) >= $limit && $limit < RECENT_MAX): ?>
+            <button type="button" class="refresh-btn" id="loadMoreBtn" data-next="<?php echo (int)min(RECENT_MAX, $limit + RECENT_STEP); ?>">
+              Load <?php echo (int)min(RECENT_STEP, RECENT_MAX - $limit); ?> more
+            </button>
+          <?php elseif ($limit >= RECENT_MAX && count($recentClaims) >= RECENT_MAX): ?>
+            <span class="tiny">Showing the latest <?php echo RECENT_MAX; ?> requests, the most this page shows.</span>
+          <?php endif; ?>
+        </div>
       <?php endif; ?>
       <div class="tiny" style="margin-top:6px;">
         Invoices are truncated on this public page for privacy. Your full invoice is never shown here.
@@ -636,14 +652,23 @@ lightning faucet status
     var auto = document.getElementById('autoRefresh');
     var note = document.getElementById('refreshNote');
     var timer = null, busy = false;
+    var shown = 50;   // how many recent requests are on screen; "Load 25 more" raises it (server caps it at 200)
     try { if (localStorage.getItem('tsfStatusAuto') === 'off') auto.checked = false; } catch (e) {}
+
+    function pageUrl() {
+      var u = new URL(location.href);
+      u.searchParams.set('show', String(shown));
+      return u.toString();
+    }
 
     function refresh() {
       if (busy) return;
       busy = true;
       btn.disabled = true;
+      var more = document.getElementById('loadMoreBtn');
+      if (more) { more.disabled = true; }
       note.textContent = 'Refreshing…';
-      fetch(location.href, { cache: 'no-store' })
+      fetch(pageUrl(), { cache: 'no-store' })
         .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
         .then(function (html) {
           var doc = new DOMParser().parseFromString(html, 'text/html');
@@ -661,6 +686,14 @@ lightning faucet status
       if (auto.checked && !document.hidden) timer = setTimeout(refresh, EVERY);
     }
     btn.addEventListener('click', refresh);
+    // The button is re-drawn on every refresh, so listen on the page instead of on the button itself.
+    document.addEventListener('click', function (ev) {
+      var more = ev.target.closest && ev.target.closest('#loadMoreBtn');
+      if (!more || busy) return;
+      shown = parseInt(more.getAttribute('data-next'), 10) || shown;
+      more.textContent = 'Loading…';
+      refresh();
+    });
     auto.addEventListener('change', function () {
       try { localStorage.setItem('tsfStatusAuto', auto.checked ? 'on' : 'off'); } catch (e) {}
       schedule();
