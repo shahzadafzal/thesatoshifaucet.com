@@ -434,6 +434,35 @@ if (!empty($argv)) {
   }
 }
 
+// Optional: only these claims instead of the next N, e.g. --ids=6134,6148-6150 (browser run: &ids=...).
+// A list that can't be read stops the run; it never falls back to the next N.
+$idsInput = null;
+$maxIds   = 50;
+if ($isCli) {
+    foreach ($argv ?? [] as $arg) {
+        if (strpos($arg, '--ids=') === 0) $idsInput = substr($arg, 6);
+    }
+} elseif (isset($_GET['ids'])) {
+    $idsInput = (string)$_GET['ids'];
+    $maxIds   = 5;   // same cap as a browser batch above
+}
+$onlyIds = null;
+if ($idsInput !== null) {
+    if (!$isCli && empty($ADMIN_SCHEDULER_IDS_ENABLED)) {
+        echo "Nothing was run: running by ID is off (\$ADMIN_SCHEDULER_IDS_ENABLED in config.local.php).\n";
+        exit(1);
+    }
+    require_once __DIR__ . '/claim-ids.php';
+    $parsed = parse_claim_ids($idsInput, $maxIds);
+    if ($parsed['error'] !== '') {
+        echo 'Nothing was run. ' . htmlspecialchars($parsed['error'], ENT_QUOTES, 'UTF-8')
+            . ($isCli ? '' : ' The iframe run takes up to 5 IDs; use "Run Scheduler" for more.') . "\n";
+        exit(1);
+    }
+    $onlyIds = $parsed['ids'];
+    $BATCH   = count($onlyIds);
+}
+
 function mark_failed(PDO $pdo, int $id, string $reason, bool $refundOnFail, string $adminStatus = 'failed_validation'): void {
     // Load sats_requested for refund amount (lock row to be safe)
     $pdo->beginTransaction();
@@ -748,14 +777,26 @@ for ($i = 0; $i < $BATCH; $i++) {
         // --- Step A: claim one pending row safely ---
         $pdo->beginTransaction();
 
-        $row = $pdo->query("
-            SELECT id, invoice, sats_requested
-            FROM faucet_claims
-            WHERE status='pending'
-            ORDER BY created_at ASC
-            LIMIT 1
-            FOR UPDATE
-        ")->fetch();
+        if ($onlyIds !== null) {
+            $stmt = $pdo->prepare("SELECT id, invoice, sats_requested, status FROM faucet_claims WHERE id = :id FOR UPDATE");
+            $stmt->execute([':id' => $onlyIds[$i]]);
+            $row = $stmt->fetch();
+
+            if (!$row || $row['status'] !== 'pending') {
+                $pdo->commit();
+                echo "Row #{$onlyIds[$i]} SKIPPED: " . ($row ? "status is {$row['status']}, not pending" : 'not found') . "\n";
+                continue;
+            }
+        } else {
+            $row = $pdo->query("
+                SELECT id, invoice, sats_requested
+                FROM faucet_claims
+                WHERE status='pending'
+                ORDER BY created_at ASC
+                LIMIT 1
+                FOR UPDATE
+            ")->fetch();
+        }
 
         if (!$row) {
             $pdo->commit();

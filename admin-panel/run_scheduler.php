@@ -48,14 +48,32 @@ if (!file_exists($scheduler)) {
     exit;
 }
 
+// --- Optional: only these claim IDs. Any problem stops here; it never falls back to the next batch. ---
+$idsArg = '';
+if (isset($_POST['ids'])) {
+    if (empty($ADMIN_SCHEDULER_IDS_ENABLED)) {
+        http_response_code(400);
+        echo 'Nothing was run: running by ID is off ($ADMIN_SCHEDULER_IDS_ENABLED in config.local.php).';
+        exit;
+    }
+    require_once __DIR__ . '/claim-ids.php';
+    $parsed = parse_claim_ids((string)$_POST['ids'], 50);
+    if ($parsed['error'] !== '') {
+        http_response_code(400);
+        echo 'Nothing was run. ' . $parsed['error'];
+        exit;
+    }
+    $idsArg = ' --ids=' . implode(',', $parsed['ids']);   // digits and commas only
+}
+
 // --- Build and run the command synchronously so we can capture output ---
 $cmd = escapeshellarg($phpBin)
      . ' ' . escapeshellarg($scheduler)
-     . ' --batch=' . $batchSize
+     . ($idsArg !== '' ? $idsArg : ' --batch=' . $batchSize)
      . ' 2>&1';   // merge stderr into stdout
 
 echo "=== Scheduler triggered by admin at " . date('Y-m-d H:i:s') . " UTC ===\n";
-echo "Command: php scheduler_process.php --batch={$batchSize}\n";
+echo "Command: php scheduler_process.php" . ($idsArg !== '' ? $idsArg : " --batch={$batchSize}") . "\n";
 echo str_repeat('-', 60) . "\n";
 flush();
 

@@ -204,16 +204,13 @@ function normalizeStatusList($input, $allowedStatuses) {
     return array_values(array_unique($normalized));
 }
 
-if (isset($_GET['filter_status'])) {
-    $tmpStatuses = normalizeStatusList($_GET['filter_status'], $allowedStatuses);
-    if (!empty($tmpStatuses)) {
-        $filterStatuses = $tmpStatuses;
-    }
+// No status ticked = every status (an empty list adds no status condition). Browsers send nothing for
+// unticked boxes, so filter_limit (always sent by the filter form) tells a search from a first visit,
+// which keeps the 'processing' default.
+if (isset($_GET['filter_status']) || isset($_GET['filter_limit'])) {
+    $filterStatuses = normalizeStatusList($_GET['filter_status'] ?? '', $allowedStatuses);
 } elseif (isset($_POST['filter_status'])) {
-    $tmpStatuses = normalizeStatusList($_POST['filter_status'], $allowedStatuses);
-    if (!empty($tmpStatuses)) {
-        $filterStatuses = $tmpStatuses;
-    }
+    $filterStatuses = normalizeStatusList($_POST['filter_status'], $allowedStatuses);
 }
 
 if (isset($_GET['filter_last24'])) {
@@ -303,6 +300,52 @@ function parse_id_search(string $input): ?array {
         $ranges[] = [min($from, $to), max($from, $to)];
     }
     return $ranges ?: null;
+}
+
+// --- Bulk update (top of the page, off unless $ADMIN_BULK_UPDATE_ENABLED = true in config.local.php) ---
+// Paid is left out on purpose: a payment needs its own amount and TX ref, one claim at a time.
+const BULK_STATUSES = ['blocked', 'pending', 'processing', 'failed'];
+const BULK_MAX_IDS  = 500;
+require_once __DIR__ . '/claim-ids.php';   // parse_claim_ids(): strict ID list, shared with the scheduler
+
+// Set one status on many claims. Nothing is sent, so sats_sent becomes 0; the TX ref is kept. The reason is
+// saved for blocked/failed and cleared otherwise. Paid claims are never touched.
+// Returns the number of rows changed, their requested sats, and the ids that were left alone.
+function bulk_update_claims(PDO $pdo, array $ids, string $status, string $reason): array {
+    $reason = in_array($status, ['blocked', 'failed'], true) ? $reason : '';
+    $marks  = implode(',', array_fill(0, count($ids), '?'));
+    $pdo->beginTransaction();
+    try {
+        $stmt = $pdo->prepare("SELECT id, status, sats_requested, sats_sent, reason FROM faucet_claims WHERE id IN ({$marks}) ORDER BY id FOR UPDATE");
+        $stmt->execute($ids);
+        $change = $paid = $same = $found = [];
+        $sats = 0;
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $id = (int)$row['id'];
+            $found[] = $id;
+            if ($row['status'] === 'paid') {
+                $paid[] = $id;
+            } elseif ($row['status'] === $status && (int)$row['sats_sent'] === 0 && (string)$row['reason'] === $reason) {
+                $same[] = $id;
+            } else {
+                $change[] = $id;
+                $sats += (int)$row['sats_requested'];
+            }
+        }
+        $updated = 0;
+        if ($change) {
+            $marks = implode(',', array_fill(0, count($change), '?'));
+            $stmt = $pdo->prepare("UPDATE faucet_claims SET status = ?, sats_sent = 0, reason = ? WHERE id IN ({$marks}) AND status <> 'paid'");
+            $stmt->execute(array_merge([$status, $reason], $change));
+            $updated = $stmt->rowCount();
+        }
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
+    return ['updated' => $updated, 'sats' => $sats, 'paid' => $paid, 'same' => $same,
+            'missing' => array_values(array_diff($ids, $found))];
 }
 
 // Parse an amount-range search: a single value ("50" => exact 50), a bounded range
@@ -495,6 +538,38 @@ if (isset($_POST['update_status'])) {
         $newBalance = faucet_recalc_balance($pdo);   // paid / failed / blocked all change what's left
         $updateMessage = "Updated transaction #{$id} to status '{$status}' with sats_sent={$satsSent}."
             . ($newBalance !== null ? ' Balance: ' . number_format($newBalance) . ' sats.' : '');
+    }
+}
+
+// --- Bulk update: one status + reason for a list of claim ids ---
+$bulkEnabled = !empty($ADMIN_BULK_UPDATE_ENABLED);
+$bulkIds     = '';
+$bulkStatus  = 'blocked';
+$bulkReason  = 'Multiple wallets, same person';
+$bulkOpen    = false;   // reopen the form with what was typed when something was wrong
+if ($bulkEnabled && isset($_POST['bulk_update'])) {
+    $bulkIds    = trim((string)($_POST['bulk_ids'] ?? ''));
+    $bulkStatus = (string)($_POST['bulk_status'] ?? '');
+    $bulkReason = trim((string)($_POST['bulk_reason'] ?? ''));
+    $parsed     = parse_claim_ids($bulkIds, BULK_MAX_IDS);
+    if ($parsed['error'] === '' && !in_array($bulkStatus, BULK_STATUSES, true)) {
+        $parsed['error'] = 'Choose a status.';
+    }
+    if ($parsed['error'] !== '') {
+        $updateMessage = 'Bulk update: nothing was changed. ' . $parsed['error'];
+        $bulkOpen = true;
+    } else {
+        $bulk = bulk_update_claims($pdo, $parsed['ids'], $bulkStatus, $bulkReason);
+        $newBalance = faucet_recalc_balance($pdo);
+        $updateMessage = "Bulk update: {$bulk['updated']} of " . count($parsed['ids']) . " claims changed to '{$bulkStatus}' ("
+            . number_format($bulk['sats']) . ' sats requested).'
+            . ($bulk['paid']    ? ' Skipped, already paid: ' . implode(', ', $bulk['paid']) . '.' : '')
+            . ($bulk['same']    ? ' No change needed: ' . implode(', ', $bulk['same']) . '.' : '')
+            . ($bulk['missing'] ? ' Not found: ' . implode(', ', $bulk['missing']) . '.' : '')
+            . ($newBalance !== null ? ' Balance: ' . number_format($newBalance) . ' sats.' : '');
+        $bulkIds    = '';
+        $bulkStatus = 'blocked';
+        $bulkReason = 'Multiple wallets, same person';
     }
 }
 
@@ -940,6 +1015,10 @@ if ($row) {
       color: #fff;
       cursor: pointer;
     }
+    .bulk-ids-label { flex: 2 1 280px; }
+    .bulk-ids-label textarea { padding: 4px 6px; border: 1px solid #ccc; border-radius: 4px; font: inherit; font-size: 0.85rem; width: 100%; box-sizing: border-box; resize: vertical; }
+    .run-scheduler-btn.bulk-btn, .funding-form button.bulk-btn { background: #c9302c; }
+    .run-scheduler-btn.bulk-btn:hover:not(:disabled), .funding-form button.bulk-btn:hover:not(:disabled) { background: #a02622; }
     .funding-table { border-collapse: collapse; width: 100%; font-size: 0.8rem; }
     .funding-table th, .funding-table td { border-bottom: 1px solid #eee; padding: 4px 6px; text-align: left; }
     .funding-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
@@ -1247,6 +1326,9 @@ if ($row) {
         <div class="subtitle">Manage transaction statuses, sats_sent, and invoices.</div>
       </div>
       <div class="header-actions">
+        <?php if (!empty($ADMIN_STATS_ENABLED)): ?>
+        <a href="claim-stats.php" class="filter-clear-btn">&#128202; Stats</a>
+        <?php endif; ?>
         <a href="../" class="home-link" target="_blank" rel="noopener" title="Open the faucet home page in a new tab" aria-label="Open the faucet home page in a new tab">&#127968;</a>
         <form method="post" class="logout-form">
           <button type="submit" name="logout" value="1">Logout</button>
@@ -1336,11 +1418,49 @@ if ($row) {
           <option value="50">50 claims</option>
         </select>
       </label>
+      <?php if (!empty($ADMIN_SCHEDULER_IDS_ENABLED)): ?>
+      <label style="font-size:0.85rem;">
+        or only these IDs:
+        <input type="text" id="scheduler-ids" class="filter-text" placeholder="6134, 6135, 6148-6150"
+               title="Runs only these claims, and only the ones that are still Pending (Queued). Leave empty to run the next batch."
+               oninput="document.getElementById('scheduler-batch').disabled = this.value.trim() !== '';" />
+      </label>
+      <?php endif; ?>
       <span id="scheduler-status" class="scheduler-status"></span>
       <button id="run-scheduler-iframe-btn" class="run-scheduler-btn btn-bg" onclick="runSchedulerIframe()">
         🪟 Run Scheduler in iframe
       </button>
+      <?php if ($bulkEnabled): ?>
+      <button type="button" id="bulk-toggle-btn" class="run-scheduler-btn bulk-btn" onclick="toggleBulkUpdate()"
+              aria-controls="bulk-panel" aria-expanded="<?php echo $bulkOpen ? 'true' : 'false'; ?>">
+        ☑ Bulk update
+      </button>
+      <?php endif; ?>
     </div>
+
+    <?php if ($bulkEnabled): ?>
+    <div id="bulk-panel" class="funding-panel" <?php if (!$bulkOpen) echo 'hidden'; ?>>
+      <form method="post" class="funding-form" onsubmit="return preventDoubleSubmit(this, '.bulk-submit', 'Updating…');">
+        <input type="hidden" name="bulk_update" value="1" />
+        <label class="bulk-ids-label">Claim IDs (comma-separated, ranges allowed)
+          <textarea name="bulk_ids" id="bulk-ids" rows="2" required
+                    placeholder="5919, 5927, 5932, 5940-5945"><?php echo htmlspecialchars($bulkIds, ENT_QUOTES, 'UTF-8'); ?></textarea>
+        </label>
+        <label>Status
+          <select name="bulk_status">
+            <?php foreach (BULK_STATUSES as $st): ?>
+              <option value="<?php echo $st; ?>" <?php if ($st === $bulkStatus) echo 'selected'; ?>><?php echo $st === 'pending' ? 'Pending (Queued)' : ucfirst($st); ?></option>
+            <?php endforeach; ?>
+          </select>
+        </label>
+        <label class="funding-note-label">Reason (shown on the public status page)
+          <input type="text" name="bulk_reason" maxlength="255" value="<?php echo htmlspecialchars($bulkReason, ENT_QUOTES, 'UTF-8'); ?>" />
+        </label>
+        <button type="submit" class="bulk-btn bulk-submit">Update claims</button>
+      </form>
+      <div class="funding-help">Paid claims are never changed. The reason is saved for Blocked and Failed, and cleared for Pending and Processing. Max <?php echo BULK_MAX_IDS; ?> IDs at once.</div>
+    </div>
+    <?php endif; ?>
 
     <div id="scheduler-output-wrap" class="scheduler-output-wrap">
       <pre id="scheduler-output" class="scheduler-output">Running…</pre>
@@ -1375,6 +1495,7 @@ if ($row) {
                 <?php echo $st === 'pending' ? 'Pending (Queued)' : ucfirst($st); /* the public status page calls 'pending' "Queued" */ ?>
               </label>
             <?php endforeach; ?>
+            <span class="tiny">(none ticked = all)</span>
           </div>
           <span class="filter-sep"></span>
           <label class="filter-inline">
@@ -1537,7 +1658,7 @@ if ($row) {
                 <?php } ?>
 
                 <span><?php echo htmlspecialchars($c['ip_address'], ENT_QUOTES, 'UTF-8'); ?></span>
-                <span class="tiny tinyblock"><?php echo $c['receiver_domain']; ?> (<?php echo $c['lnurl_username']; ?>)</span>
+                <span class="tiny tinyblock"><?php echo htmlspecialchars($c['receiver_domain'] ?? '', ENT_QUOTES, 'UTF-8'); ?> (<?php echo htmlspecialchars($c['lnurl_username'] ?? '', ENT_QUOTES, 'UTF-8'); ?>)</span>
                 <span class="tiny tinyblock"><a target="_blank" href="<?php echo htmlspecialchars($c['lnurl_full_url'], ENT_QUOTES, 'UTF-8'); ?>" rel="noopener noreferrer"><?php echo htmlspecialchars($c['lnurl_full_url'], ENT_QUOTES, 'UTF-8'); ?></a></span>
               </td>
               <td>
@@ -1580,7 +1701,7 @@ if ($row) {
                          name="tx_reference"
                          class="tx-input"
                          value="<?php echo htmlspecialchars($c['tx_reference'] ?? '', ENT_QUOTES, 'UTF-8'); ?>" />
-                  <span class="reason"><strong>Reason:</strong> <?php echo $c['reason']?></span>
+                  <span class="reason"><strong>Reason:</strong> <?php echo htmlspecialchars($c['reason'] ?? '', ENT_QUOTES, 'UTF-8'); ?></span>
                   
                   <select name="status" class="status-select">
                     <?php foreach ($allowedStatuses as $st): ?>
@@ -1593,7 +1714,7 @@ if ($row) {
                   <input type="text"
                          name="reason"
                          class="tx-input"
-                         value="<?php echo $c['reason']; ?>" />
+                         value="<?php echo htmlspecialchars($c['reason'] ?? '', ENT_QUOTES, 'UTF-8'); ?>" />
 
                   
                   <button type="submit" class="update-btn">Update</button>
@@ -1658,6 +1779,19 @@ if ($row) {
       return true; // let this (first) submission proceed
     }
 
+    function toggleBulkUpdate() {
+      const panel = document.getElementById('bulk-panel');
+      panel.hidden = !panel.hidden;
+      document.getElementById('bulk-toggle-btn').setAttribute('aria-expanded', String(!panel.hidden));
+      if (!panel.hidden) document.getElementById('bulk-ids').focus();
+    }
+
+    // The "only these IDs" box; empty when it isn't used or the setting is off.
+    function schedulerIds() {
+      const el = document.getElementById('scheduler-ids');
+      return el ? el.value.trim() : '';
+    }
+
     function runScheduler() {
       const btn    = document.getElementById('run-scheduler-btn');
       const output = document.getElementById('scheduler-output');
@@ -1673,6 +1807,7 @@ if ($row) {
 
       const fd = new FormData();
       fd.append('batch', batch);
+      if (schedulerIds() !== '') fd.append('ids', schedulerIds());
 
       fetch('run_scheduler.php', { method: 'POST', body: fd })
         .then(r => r.text())
@@ -1724,6 +1859,7 @@ if ($row) {
 
       frame.src = 'scheduler_process.php?admin_run=1&batch='
         + encodeURIComponent(batch)
+        + (schedulerIds() !== '' ? '&ids=' + encodeURIComponent(schedulerIds()) : '')
         + '&t=' + Date.now();
 
       frame.onload = function () {

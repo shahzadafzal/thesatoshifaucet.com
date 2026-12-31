@@ -5,6 +5,94 @@ on the server, and how it was tested. Deployment is manual (cPanel), so "Deploy"
 
 ---
 
+## 2026-12-31 — Admin panel: paid stats per wallet, IP and domain
+
+### Why
+There was no way to see how many claims, and how many sats, had been paid to each wallet, IP or wallet domain.
+
+### What changed
+- `admin-panel/claim-stats.php` (new): read-only page, opened with the new "Stats" button in the admin panel.
+  - Group by wallet, IP or domain. Shows paid claims, sats paid, last paid, and how many IPs or wallets are behind each
+    row. Click a column heading to sort by claims, sats or last paid. Most sats first by default.
+  - Period: Today (default), Yesterday, Last 7 days, Last 30 days, Last year (365 days), All time, or From/To dates.
+    Days follow the admin's own time zone. "Last N days" includes today.
+  - Counts paid claims only, by the time they were marked paid. Editing a paid claim later moves that date.
+  - The wallet is decoded from the LNURL (same key as the claim limits), so older claims without a stored wallet name
+    are included and different LNURLs for one wallet are added together. Non-LNURL claims show as "Unknown".
+  - Uses the admin panel's login.
+- `admin-panel/admin-7f39c2b5s.php`: "Stats" button in the header.
+- Off by default: without the setting below there is no button and the page doesn't open.
+
+### Deploy
+1. Upload `admin-panel/claim-stats.php` and `admin-panel/admin-7f39c2b5s.php` (plus the files from the entry below, if not
+   uploaded yet). No database changes.
+2. To turn it on, add this line to `config.local.php` on the server: `$ADMIN_STATS_ENABLED = true;`
+
+### Tested (scratch copy, temporary database, fake claims)
+- PHP lint clean. Every period and grouping gave the expected totals, including claims one second either side of midnight.
+- Blocked claims aren't counted; reversed dates and invalid filters are handled; HTML in a wallet name is escaped.
+- No login, or the setting off: the page doesn't open. Layout checked in the browser at desktop and mobile widths.
+
+## 2026-12-31 — Admin panel: search all statuses, run the scheduler for chosen claims
+
+### Why
+- Searching with no status ticked quietly searched Processing only, so claims in other statuses looked missing.
+- The scheduler could only take the next 1-50 pending claims, not a chosen list.
+
+### What changed
+- `admin-panel/admin-7f39c2b5s.php`: a search (or CSV download) with no status ticked now covers every status. Opening
+  the page fresh, or "Clear filters", still shows Processing.
+- Same file: new "or only these IDs" box next to Batch size (commas and ranges, e.g. `6134, 6135, 6148-6150`). When it's
+  filled, both scheduler buttons run just those claims; when it's empty they run the next batch as before.
+- `admin-panel/run_scheduler.php`, `admin-panel/scheduler_process.php`: accept the ID list (`--ids=` on the command line).
+  - Only claims that are still Pending are run. Others are listed as SKIPPED with their status, or "not found".
+  - A list with a mistake runs nothing; it never falls back to the next batch.
+  - Max 50 IDs with "Run Scheduler", 5 with the iframe button (the iframe's existing limit).
+  - Payouts stay manual: the scheduler still only prepares the invoice.
+- `admin-panel/claim-ids.php` (new): the ID-list check from Bulk update, moved here so the scheduler can use it too.
+- The ID box is off by default: without the setting below it isn't shown and requests with IDs are refused.
+
+### Deploy
+1. Upload these four files together, `claim-ids.php` first: `admin-panel/claim-ids.php`,
+   `admin-panel/scheduler_process.php`, `admin-panel/run_scheduler.php`, `admin-panel/admin-7f39c2b5s.php`.
+   No database changes.
+2. To turn on the ID box, add this line to `config.local.php` on the server: `$ADMIN_SCHEDULER_IDS_ENABLED = true;`
+
+### Tested (scratch copy, temporary database, fake claims and a fake wallet server)
+- PHP lint clean. A mixed list ran only the pending claims and skipped paid, blocked, processing and unknown ones.
+- Bad lists, too many IDs, no login, and the setting being off all ran nothing. A normal batch run still works.
+- Filters: none ticked = all, one or two ticked, with and without IDs, first visit, and CSV. Bulk update still works.
+- Clicked through in the browser; layout checked at desktop and mobile widths. Not run against a real wallet.
+
+## 2026-12-28 — Admin panel: bulk update claims
+
+### Why
+Blocking a reviewed list meant opening and saving every claim separately, or running SQL in phpMyAdmin.
+
+### What changed
+- `admin-panel/admin-7f39c2b5s.php`: new "Bulk update" button next to the scheduler buttons. It opens a form with claim
+  IDs (comma-separated, ranges allowed), a status (Blocked by default) and a reason ("Multiple wallets, same person" by
+  default). "Update claims" updates all of them straight away (no confirmation popup) and shows how many changed.
+  - Paid claims are never changed, and Paid isn't in the status list: a payment needs its own amount and TX ref.
+  - The message also lists IDs that were skipped (already paid), needed no change, or weren't found.
+  - One invalid ID stops the whole update, so a typo never changes half a list. Max 500 IDs at once.
+  - Sats sent becomes 0, the TX ref is kept, and the faucet balance is recalculated. The reason is saved for Blocked and
+    Failed, and cleared for Pending and Processing.
+  - Off by default: without the setting below there is no button and the request is ignored.
+- Same file: the reason, wallet domain and wallet username in the claims table are now escaped. They were printed as raw
+  HTML, and part of that text comes from visitors and wallet servers.
+
+### Deploy
+1. Upload `admin-panel/admin-7f39c2b5s.php`. No database changes.
+2. To turn it on, add this line to `config.local.php` on the server: `$ADMIN_BULK_UPDATE_ENABLED = true;`
+
+### Tested (local XAMPP)
+- PHP lint clean. 13 checks passed on ID parsing and the update itself (fake rows in a temporary MySQL table).
+- Page rendered with the setting off and on: no button when off; a bad ID or a "paid" status changes nothing and
+  reopens the form; an unknown ID reports 0 changed. Local balance and claim counts were the same before and after.
+- Form and double-click guard checked in the browser on a static copy, at desktop and mobile widths.
+- Not submitted through the real admin login.
+
 ## 2026-12-25 — Admin panel: search several IDs at once
 
 ### Why
