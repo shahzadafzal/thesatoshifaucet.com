@@ -146,8 +146,15 @@ function lg_check_lnurl(string $lnurl): array {
 }
 
 // host[:port]/path, lower-case host, no trailing slash, no ?query or #fragment.
+// coinos.io answers for one wallet at /.well-known/lnurlp/NAME, /lnurlp/NAME and /p/NAME, so those all get the same key
+// (added 2026-12-31: a farmer switched between them to get past the limits). Only coinos: on other hosts the same
+// last part under two paths can be two different people.
 function lg_url_key(string $url): string {
     $p = parse_url($url);
+    if (rtrim(strtolower($p['host'] ?? ''), '.') === 'coinos.io'
+        && preg_match('~^/+(?:\.well-known/+lnurlp|lnurlp|p)/+([^/]+)/*$~i', rawurldecode($p['path'] ?? ''), $m)) {
+        return 'coinos.io/.well-known/lnurlp/' . strtolower($m[1]);
+    }
     $key = strtolower($p['host'] ?? '');
     if (!empty($p['port'])) $key .= ':' . (int)$p['port'];
     return $key . rtrim($p['path'] ?? '', '/');

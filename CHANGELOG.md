@@ -5,6 +5,67 @@ on the server, and how it was tested. Deployment is manual (cPanel), so "Deploy"
 
 ---
 
+## 2027-01-02 — Admin pages: "Send to my phone" with Wallet of Satoshi
+
+### Why
+Paying meant scanning every QR code by hand and then marking the claim paid. Wallet of Satoshi now accepts payment
+requests that the owner approves in the app.
+
+### What changed
+- `admin-panel/manual-payments/manual-payout.php` (gitignored): "Send to my phone" button on each claim. The phone gets
+  the request, the admin approves it there, and the claim is marked paid with the payment hash as reference. Declined,
+  expired or failed requests leave the claim ready to pay. QR code, "Copy invoice" and "Pay Now" are unchanged.
+  Also fixed: the two info boxes were cut off on phones, and "Back to Admin" pointed to the wrong folder.
+- `admin-panel/admin-7f39c2b5s.php`: the same button on claims that are ready to pay, and a "Manual payouts" link in the
+  header. Once a claim is paid this way its "Update" button is disabled, so old values can't overwrite the reference.
+- `admin-panel/wos-pay-lib.php`, `wos-pay.php`, `wos-pay.js` (new): the request, the actions behind the button, the button.
+  - Before sending: the invoice must be for exactly the claim's amount and not expired.
+  - If the wallet returns a proof of payment, it must match the invoice before the claim is marked paid.
+  - If the page is closed while waiting, checking continues the next time the claim is shown.
+  - If a claim was blocked or changed while waiting but then approved on the phone, it is marked paid (the sats are gone).
+  - The server can't spend: the key stays on the phone. A link that still has its "#" part is refused, because that part
+    can read the wallet. The log gets claim ID and result only.
+- `add-wos-pay-requests.sql` (new): table linking requests to claims.
+- `tools/fake-wos-server.php` (new): pretend wallet server for local tests. Don't upload it.
+- Payouts stay manual: nothing is sent without a click, and nothing is paid without approval on the phone.
+
+### Deploy
+1. Run `add-wos-pay-requests.sql` in phpMyAdmin.
+2. Upload the three `admin-panel/wos-pay*` files, `admin-panel/admin-7f39c2b5s.php` and
+   `admin-panel/manual-payments/manual-payout.php`.
+3. Add to `config.local.php` on the server (without these lines there is no button):
+   `$WOS_PAY_ENABLED = true;` (`false` turns it off)
+   `$WOS_CONNECT_URL = 'https://bot.walletofsatoshi.com/mcp/wos_YOUR_TOKEN';` (the app's link, only the part before "#")
+
+### Tested (scratch copy, temporary database, fake claims, fake wallet server)
+- 55 checks passed: paid, declined, expired, failed, resend, double click, wrong amount, expired invoice, wrong proof,
+  wallet server busy or unreadable, blocked while waiting, no login, bad links, setting off, missing table.
+- Button checked in the browser on both pages at desktop and mobile widths; both links between the pages open.
+- Admin page: the button shows only on ready-to-pay claims, and not when logged out, off, or without the table.
+- Not tested against the real Wallet of Satoshi server or a real payment.
+
+## 2026-12-31 — Anti-abuse: all coinos link formats count as one wallet
+
+### Why
+Coinos answers for one wallet at three addresses: `/.well-known/lnurlp/name`, `/lnurlp/name` and `/p/name`. The limits
+treated each as a different wallet. A farmer used this on 27-28 Nov: two faucet claims within a day (5059, 5083) and
+three Block Race wins in one day (5040, 5063, 5070).
+
+### What changed
+- `lnurl-guard.php`, `lg_url_key()`: those three coinos formats now give the same wallet key. Upper/lower case, extra
+  slashes, a port or encoded characters in a coinos link no longer make a "new" wallet either.
+- This covers every check that uses the key: the faucet's 7-day limit, Block Race's daily limit and one entry per block,
+  and the admin Stats page.
+- Other wallet hosts work as before: there, the same name under two paths could be two different people.
+
+### Deploy
+Upload `lnurl-guard.php`. No database or settings changes. It also applies to claims already in the 7-day window.
+
+### Tested (local)
+- 20 checks passed: the link formats, look-alike hosts, other users, and the Block Race limits on a temporary table.
+- 681 different LNURLs from past exports: only four wallets were merged, all the farmer's; no other host changed.
+- The faucet form itself wasn't submitted; it compares the same key.
+
 ## 2026-12-31 — Admin panel: paid stats per wallet, IP and domain
 
 ### Why

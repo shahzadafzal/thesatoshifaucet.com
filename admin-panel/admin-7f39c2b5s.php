@@ -29,6 +29,7 @@ if (!file_exists($configFile)) {
 require $configFile;
 require_once __DIR__ . '/admin-session.php';
 admin_session_start();   // stays logged in for $ADMIN_SESSION_HOURS of inactivity (default 12)
+require_once __DIR__ . '/wos-pay-lib.php';   // "Send to my phone" ($WOS_PAY_ENABLED)
 
 if (empty($DB_HOST) || empty($DB_NAME) || empty($DB_USER)) {
     http_response_code(500);
@@ -681,6 +682,18 @@ $claimsStmt->bindValue(':lim', $limit, PDO::PARAM_INT);
 $claimsStmt->execute();
 $claims = $claimsStmt->fetchAll();
 
+// "Send to my phone": which of the listed claims already have a request waiting on the phone.
+$wosEnabled = wos_pay_enabled();
+$wosOpenIds = [];
+if ($wosEnabled) {
+    try {
+        $wosOpenIds = wos_open_claim_ids($pdo, array_column($claims, 'id'));
+    } catch (PDOException $e) {
+        $wosEnabled = false;
+        $updateMessage = trim($updateMessage . ' "Send to my phone" is hidden: run add-wos-pay-requests.sql on the database first.');
+    }
+}
+
 // Totals across ALL rows matching the current filters (not capped by $filterLimit).
 $filterTotalSats = 0;
 $filterTotalRows = 0;
@@ -1314,6 +1327,17 @@ if ($row) {
       color: #555;
       text-align: center;
     }
+
+    /* ---- Send to my phone (wos-pay.js) ---- */
+    .wos-btn { margin-top: 6px; border: none; border-radius: 4px; padding: 8px 10px; background: #1a7f37; color: #fff; font-size: 0.85rem; cursor: pointer; }
+    .wos-btn:hover:not(:disabled) { background: #155d28; }
+    .wos-btn:disabled { background: #888; cursor: not-allowed; }
+    .wos-status { font-size: 0.85rem; white-space: normal; }
+    .wos-status:empty { display: none; }
+    .wos-waiting, .wos-ended { color: #555; }
+    .wos-paid { color: #0a7f00; font-weight: 700; }
+    .wos-error { color: #a30000; }
+    .wos-done .qr-box, .wos-done .lnbc-copy { opacity: 0.35; }
   </style>
   <!-- QR code generator (MIT licence, ~10 KB) -->
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
@@ -1326,6 +1350,7 @@ if ($row) {
         <div class="subtitle">Manage transaction statuses, sats_sent, and invoices.</div>
       </div>
       <div class="header-actions">
+        <a href="manual-payments/manual-payout.php" class="filter-clear-btn">&#9889; Manual payouts</a>
         <?php if (!empty($ADMIN_STATS_ENABLED)): ?>
         <a href="claim-stats.php" class="filter-clear-btn">&#128202; Stats</a>
         <?php endif; ?>
@@ -1592,7 +1617,7 @@ if ($row) {
           <tr><td colspan="8">No transactions found for this filter.</td></tr>
         <?php else: ?>
           <?php foreach ($claims as $c): ?>
-            <tr class="<?php echo $c['status']; ?>">
+            <tr class="<?php echo $c['status']; ?>" data-wos-claim>
               <td><?php echo (int)$c['id']; ?></td>
               <td class="invoice-full">
                 <div style="display:flex; flex-direction:column; gap:4px;">
@@ -1621,6 +1646,11 @@ if ($row) {
                   ?>
 
                   <div style="display:flex; flex-direction:column; gap:6px;">
+                    <?php if ($wosEnabled && $c['status'] === 'processing' && $c['admin_status'] === 'ready_to_pay'): ?>
+                    <button type="button" class="wos-btn" data-claim-id="<?php echo (int)$c['id']; ?>"
+                            data-open="<?php echo in_array((int)$c['id'], $wosOpenIds, true) ? '1' : '0'; ?>">📱 Send to my phone</button>
+                    <div class="wos-status" role="status"></div>
+                    <?php endif; ?>
                     <textarea class="lnbc-copy" readonly><?php echo htmlspecialchars($c['pay_bolt11'], ENT_QUOTES, 'UTF-8'); ?></textarea>
                     <button type="button" class="copy-btn" onclick="copyInvoiceToClipboard(this,'lnbc-copy')">Copy pay invoice</button>
                     <div class="tiny">
@@ -1686,7 +1716,7 @@ if ($row) {
                   <input type="hidden" name="tz_offset" value="<?php echo (int)$tzOffset; ?>" />
                   <input type="hidden" name="stat_n" value="<?php echo (int)$statN; ?>" />
 
-                  <label class="tiny">Status:</label><small><?php echo strtoupper($c['status']); ?></small>
+                  <label class="tiny">Status:</label><small class="wos-claim-status"><?php echo strtoupper($c['status']); ?></small>
 
                   <label class="tiny">Sats sent:</label>
                   <input type="number"
@@ -1869,5 +1899,9 @@ if ($row) {
       };
     }
   </script>
+  <?php if ($wosEnabled): ?>
+  <script src="wos-pay.js?v=<?php echo (int)@filemtime(__DIR__ . '/wos-pay.js'); ?>" data-endpoint="wos-pay.php"
+          data-csrf="<?php echo wos_csrf(); ?>"></script>
+  <?php endif; ?>
 </body>
 </html>
