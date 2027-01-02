@@ -53,7 +53,7 @@ earn bitcoin free
   <!-- CAPTCHA script is loaded dynamically based on server config -->
   <!-- QR code reader for camera scan + image upload -->
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-  <script src="assets/analytics.js?v=202611101200" defer></script>
+  <script src="assets/analytics.js?v=202701022200" defer></script>
   <script src="assets/localtime.js?v=202611131200" defer></script>
 </head>
 
@@ -129,7 +129,7 @@ earn bitcoin free
               </div>
               <div id="captcha-placeholder"></div>
               <p class="captcha-note">
-                (No tracking, no wallet keys, just a quick human check.)
+                (No wallet keys, just a quick human check.)
               </p>
             </div>
 
@@ -270,6 +270,8 @@ earn bitcoin free
           | <a href="dear-hackers" style="font-size:0.8rem;">A friendly message to hackers</a>
           | <a href="contact" style="font-size:0.8rem;">Contact us</a>
           | <a href="support" style="font-size:0.8rem;">☕ Support the faucet</a>
+          | <a href="privacy-policy" style="font-size:0.8rem;">Privacy policy</a>
+          | <a href="#" data-cookie-settings style="font-size:0.8rem;">Cookie settings</a>
         </footer>
       </main>
 
@@ -724,7 +726,7 @@ earn bitcoin free
           colInvoice.className = "recent-col-invoice";
           const pill = document.createElement("span");
           pill.className = "recent-invoice-pill";
-          pill.title = item.invoiceFull || "";
+          pill.title = item.invoiceShort || "";
 
           const icon = document.createElement("span");
           icon.className = "recent-invoice-icon";

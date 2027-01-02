@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <title>Privacy Policy – The Satoshi Faucet</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="What The Satoshi Faucet collects when you claim sats or play, which cookies it uses, and how to turn analytics cookies on or off." />
+  <script src="assets/analytics.js?v=202701022200" defer></script>
+  <!-- Favicon -->
+  <link rel="icon" type="image/png" sizes="32x32" href="images/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="images/favicon-16x16.png">
+  <link rel="apple-touch-icon" href="images/apple-touch-icon.png">
+  <style>
+    :root {
+      --accent: #c9302c;
+      --border-color: #ddd;
+      --bg: #f4f4f4;
+      --card: #fff;
+      --text: #222;
+      --muted: #666;
+      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+
+    .page {
+      max-width: 820px;
+      margin: 0 auto;
+      padding: 16px 14px 48px;
+    }
+
+    .site-header {
+      background: linear-gradient(135deg, #1a1a2e 0%, #16213e 60%, #0d1b2a 100%);
+      border-radius: 8px;
+      padding: 18px 22px;
+      margin-bottom: 22px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .site-header-brand {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      text-decoration: none;
+    }
+
+    .site-header-brand img {
+      width: 54px;
+      height: auto;
+      filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.4));
+    }
+
+    .site-header-brand h1 {
+      font-size: 1.3rem;
+      margin: 0 0 2px;
+      color: #fff;
+      font-weight: 700;
+    }
+
+    .site-header-brand .subtitle {
+      font-size: 0.8rem;
+      color: rgba(255, 255, 255, 0.6);
+      margin: 0;
+    }
+
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.84rem;
+      color: rgba(255, 255, 255, 0.8);
+      text-decoration: none;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 20px;
+      padding: 5px 12px;
+      transition: background 0.15s;
+      white-space: nowrap;
+    }
+
+    .back-link:hover {
+      background: rgba(255, 255, 255, 0.2);
+    }
+
+    .page-hero {
+      margin-bottom: 24px;
+    }
+
+    .page-hero h2 {
+      font-size: 1.7rem;
+      margin: 0 0 4px;
+    }
+
+    .page-hero .sub {
+      color: var(--muted);
+      font-size: 0.95rem;
+      margin: 0;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 20px;
+      margin-bottom: 20px;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.07);
+    }
+
+    h2,
+    h3 {
+      margin-top: 0;
+    }
+
+    p {
+      margin: 0 0 14px;
+    }
+
+    .tiny {
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .note {
+      background: #f9f9f9;
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      padding: 14px;
+      color: var(--muted);
+    }
+
+    .footer-note {
+      margin-top: 24px;
+      font-size: 0.85rem;
+      color: var(--muted);
+      border-top: 1px solid var(--border-color);
+      padding-top: 14px;
+    }
+
+    a {
+      color: #1a0dab;
+    }
+
+    a:hover {
+      text-decoration: underline;
+    }
+
+    .card ul { margin: 0 0 14px; padding-inline-start: 22px; }
+    .card li { margin-bottom: 6px; }
+    .card > :last-child { margin-bottom: 0; }
+    .short { border-inline-start: 4px solid #f7931a; }
+    .choice { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+    .choice button { min-height: 44px; padding: 10px 18px; border: 0; border-radius: 6px; background: var(--accent); color: #fff; font: 700 0.95rem var(--font); cursor: pointer; }
+    .choice button:hover { background: #a92622; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; min-width: 520px; border-collapse: collapse; font-size: 0.92rem; }
+    th, td { padding: 9px 10px; border-bottom: 1px solid var(--border-color); text-align: start; vertical-align: top; }
+    th { background: #fafafa; }
+  </style>
+</head>
+
+<body>
+  <div class="page">
+    <header class="site-header">
+      <a href="./" class="site-header-brand">
+        <img src="images/tap.png" alt="The Satoshi Faucet" />
+        <div>
+          <h1>The Satoshi Faucet</h1>
+          <div class="subtitle">A tribute to the original Bitcoin Faucet</div>
+        </div>
+      </a>
+      <a href="./" class="back-link">&larr; Back to Home</a>
+    </header>
+
+    <div class="page-hero">
+      <h2>Privacy Policy</h2>
+      <p class="sub">Last updated: 2 January 2027</p>
+    </div>
+
+    <div class="card short">
+      <h3>The short version</h3>
+      <ul>
+        <li>There are no accounts, and we don't ask for your name.</li>
+        <li>When you claim, we store your wallet link, IP address and browser details to pay you and to stop abuse.</li>
+        <li>Google Analytics and its cookies stay off unless you accept them.</li>
+        <li>We don't sell your data.</li>
+        <li>We never ask for private keys or seed phrases.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>Your cookie choice</h3>
+      <p class="choice"><button type="button" data-cookie-settings>Change cookie choice</button> <span data-cookie-status></span></p>
+      <p>We remember your answer for 180 days. You can change it here or with the "Cookie settings" link at the bottom of our main pages.</p>
+    </div>
+
+    <div class="card">
+      <h3>What we store when you claim or play for sats</h3>
+      <ul>
+        <li><strong>Your LNURL or Lightning address</strong>, so we can send your sats.</li>
+        <li><strong>Your IP address and browser details</strong>, to apply the claim limits and spot people using many wallets.</li>
+        <li><strong>The claim itself:</strong> amount, time, status and payment reference.</li>
+        <li><strong>In Block Race:</strong> also your guesses, your score and your nickname if you enter one.</li>
+      </ul>
+      <p>We keep these records for as long as we need them to run the faucet, answer questions about payments and prevent abuse.</p>
+      <p>To pay you, our server contacts your wallet provider. That provider sees our server, not your IP address.</p>
+      <p>The QR scanner uses your camera only if you start it and give permission. The picture is read on your device and isn't uploaded.</p>
+    </div>
+
+    <div class="card">
+      <h3>What other visitors can see</h3>
+      <p>The faucet status page and the recent activity list on the home page show each claim's number, amount, status, dates and a shortened version of the wallet link. The Block Race leaderboard can show your nickname, so don't use your real name. IP addresses and browser details are never shown to other visitors.</p>
+    </div>
+
+    <div class="card">
+      <h3>Cookies and browser storage</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Name</th><th>What it does</th><th>How long it lasts</th></tr></thead>
+          <tbody>
+            <tr><td>satoshiFaucet.cookieConsent</td><td>Remembers whether you accepted or declined. Stays in your browser.</td><td>We ask again after 180 days</td></tr>
+            <tr><td>satoshiFaucet.* (games), tsfStatusAuto</td><td>Your best scores, sound settings, nickname, Block Race tickets and the auto-refresh setting. Stored in your browser.</td><td>Until you clear your browser data</td></tr>
+            <tr><td>_ga, _ga_CCV4JTG0H0</td><td>Google Analytics. Tells one visitor from another so visits can be counted. Only set if you accept.</td><td>Up to 2 years, or until you decline</td></tr>
+            <tr><td>CAPTCHA cookies</td><td>The CAPTCHA provider may set its own cookies to tell people from bots.</td><td>Set by the provider</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Services we use</h3>
+      <ul>
+        <li><strong>Umami</strong> counts visits without cookies, whatever you choose above. It records the page, the site that sent you, your browser and device type, and your approximate location.</li>
+        <li><strong>Google Analytics</strong> does a similar job in more detail, but is only loaded if you accept. If you decline later, we stop it and delete its cookies. See <a href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noopener">how Google uses this information</a>.</li>
+        <li><strong>hCaptcha</strong> (or Google reCAPTCHA) checks that claims come from people. It is needed to claim, so it isn't part of the cookie choice. See the <a href="https://www.hcaptcha.com/privacy" target="_blank" rel="noopener">hCaptcha privacy policy</a>.</li>
+        <li><strong>mempool.space</strong> gives our games live Bitcoin data. Your browser contacts it directly when you play.</li>
+        <li><strong>unpkg and jsDelivr</strong> deliver small scripts for the QR scanner and QR codes.</li>
+      </ul>
+      <p>Each of these services receives your IP address when your browser connects to it. Our hosting server may also keep standard access logs.</p>
+    </div>
+
+    <div class="card">
+      <h3>Your rights and contact</h3>
+      <p>Depending on where you live, you may have the right to ask for a copy of your data, to have it corrected or deleted, to object to its use, or to complain to your local data protection authority.</p>
+      <p>Email <a href="mailto:contact@thesatoshifaucet.com">contact@thesatoshifaucet.com</a> with your claim number so we can find your records. Never send private keys or seed phrases.</p>
+      <p>If this policy changes, we'll update the date at the top of this page.</p>
+    </div>
+
+    <div class="footer-note">
+      <a href="faucet-status" style="font-size:0.85rem;">View faucet status &amp; recent activity</a>
+      | <a href="contact" style="font-size:0.8rem;">Contact us</a>
+      | <a href="support" style="font-size:0.8rem;">☕ Support the faucet</a>
+      | <a href="#" data-cookie-settings style="font-size:0.8rem;">Cookie settings</a>
+    </div>
+  </div>
+</body>
+
+</html>

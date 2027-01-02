@@ -68,8 +68,8 @@ $items = [];
 foreach ($rows as $r) {
     $items[] = [
         'id'            => (int) $r['id'],
+        // Only the shortened link goes out: the full one is the visitor's wallet address.
         'invoiceShort'  => short_invoice_for_sidebar($r['invoice']),
-        'invoiceFull'   => $r['invoice'],
         'status'        => status_label_short($r['status']),
         'statusKey'     => status_key($r['status']),
         'satsRequested' => (int) $r['sats_requested'],

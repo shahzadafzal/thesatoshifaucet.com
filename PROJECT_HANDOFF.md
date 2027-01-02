@@ -13,7 +13,7 @@
 - Repo: `https://github.com/shahzadafzal/thesatoshifaucet.com.git` (branch `main`)
 - Local path (previous machine): `D:\SHAHZAD\OneDrive\Documents\Projects\thesatoshifaucet.com\SourceCode`
 - Stack: vanilla PHP (PDO/MySQL), vanilla HTML/CSS/JS (no build step, no framework, no npm), Apache `.htaccess` rewrites. LNbits (free `demo.lnbits.com`) is the Lightning wallet backend.
-- Analytics: Umami (`cloud.umami.is`). Captcha: hCaptcha (reCAPTCHA is supported as an alternative via `$CAPTCHA_PROVIDER`).
+- Analytics: Umami (`cloud.umami.is`, no cookies) and Google Analytics (only after Accept in the cookie notice), both loaded by `assets/analytics.js`. Captcha: hCaptcha (reCAPTCHA is supported as an alternative via `$CAPTCHA_PROVIDER`).
 - Workflow: the user tests locally on **XAMPP** (Apache on **port 81**, i.e. `http://localhost:81/faucet/...`; MySQL client at `C:\xampp\mysql\bin\mysql.exe`), then **deploys to cPanel manually**. There is no staging environment and no CI.
 
 ---

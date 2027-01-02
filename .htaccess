@@ -1,6 +1,11 @@
 # No directory listings anywhere on the site (e.g. /admin-panel/, /game/, /images/)
 Options -Indexes
 
+# Log files are for the site owner only: never serve them to visitors (claim and captcha logs, PHP's error_log)
+<FilesMatch "(\.log|^error_log)$">
+  Require all denied
+</FilesMatch>
+
 <IfModule mod_headers.c>
   <FilesMatch "\.(html|htm)$">
     Header set Cache-Control "no-store, no-cache, must-revalidate, max-age=0"

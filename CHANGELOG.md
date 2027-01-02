@@ -5,6 +5,62 @@ on the server, and how it was tested. Deployment is manual (cPanel), so "Deploy"
 
 ---
 
+## 2027-01-02 — Cookie notice and privacy policy
+
+### Why
+Google Analytics sets cookies, so visitors must be asked first. Same approach as Coinia.io.
+
+### What changed
+- `assets/analytics.js`: small notice with equal Accept and Decline buttons. Nothing is requested from Google Analytics
+  until Accept. Decline stops it and deletes its cookies, including ones set before this change. The choice is kept for
+  180 days. Umami sets no cookies and still counts every visit. Blanking `GA_ID` turns off GA and the notice.
+- `privacy-policy.html` (new, at `/privacy-policy`): what is stored, what is public, cookies, outside services, contact.
+- "Privacy policy" and "Cookie settings" links in the footer of the home, status, contact, support, hackers and how-to
+  pages. The games show the notice, which links to the policy.
+- `index.html`: the CAPTCHA note no longer says "No tracking", because the site has analytics.
+- `recent-activity.php`, `index.html`: the home page's recent activity now sends only the shortened wallet link. Before,
+  the full link of the latest 10 claims went to every visitor (shown as a tooltip).
+- Every page loads `analytics.js?v=202701022200`. After editing that file, change the number on all pages.
+- Expect Google Analytics numbers to drop, because only visitors who accept are counted.
+
+### Deploy
+Upload `assets/analytics.js`, `recent-activity.php` and `privacy-policy.html` first, then: `index.html`, `contact.html`, `support.html`,
+`dear-hackers.html`, `faucet-status.php`, `how-to-get-lnurl.html`, `how-to-get-lnurl-address.html`,
+`how-to-create-lightning-invoice.html`, `how-to-create-lightning-invoice-steps.html`, `game/mempool-aquarium.html`,
+`game/block-race/index.html`, `game/pow-miner/index.html`. No SQL.
+
+### Tests
+- Stand-in analytics server: no Google request before a choice, after Decline, or after an expired choice; one after
+  Accept. Changing Accept to Decline stops events and removes the cookies. Umami events arrive in every case.
+- All 13 pages load the new script. Notice checked on desktop and mobile, in the games and with right-to-left layout.
+
+---
+
+## 2027-01-02 — Log files can't be opened by visitors; old .html links fixed on live
+
+### Why
+Anyone could open `hcaptcha-debug.log`, `scheduler.log` and other logs on the live site. They can hold visitor IPs and
+claim details. Separately, live redirects such as `/contact.html` went to a broken address containing the server's
+folder path (404), because the live `.htaccess` has no `RewriteBase`.
+
+### What changed
+- `.htaccess`: `*.log` and PHP's `error_log` now answer 403 in every folder. The site still writes them, and they can
+  still be read in cPanel.
+- Live `.htaccess` only: also add `RewriteBase /` under `RewriteEngine On` (the local copy keeps `RewriteBase /faucet/`).
+
+### Deploy
+- **Don't upload the project's `.htaccess`**: live has its own `RewriteBase` and cPanel's PHP lines. Paste the
+  `FilesMatch` block after `Options -Indexes`, and the `RewriteBase /` line, into the live file.
+- Upload `admin-panel/.htaccess`.
+- Delete from live: `info.php`, `hcaptcha-debug.log`, `recaptcha-debug.log`, and `admin-panel/xadmin-7f39c2b5.php` if unused.
+
+### Tests
+- Live `.htaccess` copied to a separate local Apache with stand-in files: 109 addresses compared before and after.
+  The log rule changed none of them; with `RewriteBase /` only the redirects changed, and all 16 now reach a page.
+- Log files: 200 before, 403 after, in the root, `admin-panel/` and `game/`.
+
+---
+
 ## 2027-01-02 — Admin pages: "Send to my phone" with Wallet of Satoshi
 
 ### Why

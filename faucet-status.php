@@ -131,7 +131,7 @@ lightning faucet status
 ">
 
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <script src="assets/analytics.js?v=202611101200" defer></script>
+  <script src="assets/analytics.js?v=202701022200" defer></script>
   <script src="assets/localtime.js?v=202611131200" defer></script>
   <!-- Favicon -->
   <link rel="icon" type="image/png" sizes="32x32" href="images/favicon-32x32.png">
@@ -641,6 +641,8 @@ lightning faucet status
           | <a href="dear-hackers" style="font-size:0.8rem;">A friendly message to hackers</a>
           | <a href="contact" style="font-size:0.8rem;">Contact us</a>
           | <a href="support" style="font-size:0.8rem;">☕ Support the faucet</a>
+          | <a href="privacy-policy" style="font-size:0.8rem;">Privacy policy</a>
+          | <a href="#" data-cookie-settings style="font-size:0.8rem;">Cookie settings</a>
     </footer>
   </div>
   <script>
